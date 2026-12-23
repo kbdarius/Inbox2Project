@@ -62,12 +62,13 @@ internal static class Program
             await settingsService.LoadAsync();
             IAiFolderNameService aiFolderNameService = openAiService;
             var loggingService = new JsonLinesLoggingService();
+            var selector = new BridgeProjectSelectorUi(settingsService, openAiService, copilotService);
             var handler = new SaveToInbox2ProjectCommandHandler(
                 new SelectionValidationService(),
                 new ExportWorkflowService(
                     settingsService,
                     new ProjectDiscoveryService(),
-                    new BridgeProjectSelectorUi(settingsService, openAiService, copilotService),
+                    selector,
                     new BridgeAttachmentPromptService(mode),
                     new PathSafetyService(),
                     aiFolderNameService,
@@ -102,8 +103,15 @@ internal static class Program
                         ? $"{result.UserMessage}{Environment.NewLine}Email file name copied to clipboard."
                         : $"{result.UserMessage}{Environment.NewLine}Email saved, but its file name could not be copied to the clipboard.";
 
-                using var completion = new CompletionForm(completionMessage, result.OutputPaths);
-                completion.ShowDialog();
+                // Async export can resume on an MTA thread. File dialogs and Clipboard require STA.
+                var completionThread = new Thread(() =>
+                {
+                    using var completion = new CompletionForm(completionMessage, result.OutputPaths, selected, selector.Selection);
+                    completion.ShowDialog();
+                });
+                completionThread.SetApartmentState(ApartmentState.STA);
+                completionThread.Start();
+                completionThread.Join();
                 Environment.ExitCode = 0;
                 return;
             }

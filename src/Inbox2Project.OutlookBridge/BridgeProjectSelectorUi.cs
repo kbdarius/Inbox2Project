@@ -5,6 +5,7 @@ namespace Inbox2Project.OutlookBridge;
 
 public sealed class BridgeProjectSelectorUi : IProjectSelectorUi
 {
+    internal ProjectSelectionResult? Selection { get; private set; }
     private readonly ISettingsService _settingsService;
     private readonly OpenAiFolderNameService _openAiService;
     private readonly CopilotFolderNameService _copilotService;
@@ -44,7 +45,7 @@ public sealed class BridgeProjectSelectorUi : IProjectSelectorUi
         var result = form.ShowDialog();
         if (result == DialogResult.OK && !string.IsNullOrWhiteSpace(form.SelectedProjectPath))
         {
-            return new ProjectSelectionResult(
+            return Selection = new ProjectSelectionResult(
                 form.SelectedProjectPath!,
                 form.SelectedFinalName ?? suggestedBaseName,
                 form.SelectedSaveAsMsg,

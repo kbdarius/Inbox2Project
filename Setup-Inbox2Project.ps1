@@ -245,6 +245,8 @@ function Commit-And-PushRelease([string]$version) {
         'Setup-Inbox2Project.bat',
         'Setup-Inbox2Project.ps1',
         'src/Inbox2Project.OutlookBridge/BridgeProjectSelectorUi.cs',
+        'src/Inbox2Project.OutlookBridge/CompletionForm.cs',
+        'src/Inbox2Project.OutlookBridge/EmailAssistant.cs',
         'src/Inbox2Project.OutlookBridge/CopilotFolderNameService.cs',
         'src/Inbox2Project.OutlookBridge/CopilotSetupForm.cs',
         'src/Inbox2Project.OutlookBridge/OpenAiApiKeySetupForm.cs',
