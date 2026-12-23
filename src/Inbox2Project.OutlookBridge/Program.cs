@@ -112,7 +112,8 @@ internal static class Program
                 // Async export can resume on an MTA thread. File dialogs and Clipboard require STA.
                 var completionThread = new Thread(() =>
                 {
-                    using var completion = new CompletionForm(completionMessage, result.OutputPaths, selected, selector.Selection);
+                    using var completion = new CompletionForm(completionMessage, result.OutputPaths, selected,
+                        selector.Selection, mailExporter.ReplyTarget);
                     completion.ShowDialog();
                 });
                 completionThread.SetApartmentState(ApartmentState.STA);
@@ -263,11 +264,27 @@ internal static class Program
     private sealed class OutlookMailExporter : IDisposable
     {
         private readonly object _mail;
+        public OutlookReplyTarget? ReplyTarget { get; }
         private bool _disposed;
 
         public OutlookMailExporter(object mail)
         {
             _mail = mail;
+            // Capture identity now. The selection can change while the user edits the reply.
+            object? folder = null;
+            try
+            {
+                var entry = TryGetStringProperty(mail, "EntryID");
+                folder = ((dynamic)mail).Parent;
+                var store = TryGetStringProperty(folder, "StoreID");
+                if (!string.IsNullOrWhiteSpace(entry) && !string.IsNullOrWhiteSpace(store))
+                    ReplyTarget = new OutlookReplyTarget(entry, store);
+            }
+            catch (System.Runtime.InteropServices.COMException) { /* Export still works without a reply target. */ }
+            finally
+            {
+                if (folder != null) System.Runtime.InteropServices.Marshal.ReleaseComObject(folder);
+            }
         }
 
         public void SaveAsMsg(string path)

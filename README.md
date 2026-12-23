@@ -11,6 +11,12 @@ From Outlook, user selects one email and triggers `Save to Inbox2Project`.
   - If user declines: save only the `.txt` file (no folder creation).
   - If user confirms: create a sanitized subject-named folder and save both `.txt` and attachments into it.
 
+### Review and reply after saving
+
+Resize or maximize **Save Complete** to expand the response editor. **Revise with AI** sends your current text (including edits), feedback, original email text and any checked context to the selected Codex model. You can repeat this on either a summary or a reply. Stop or cancel to keep your existing text.
+
+After **Draft reply**, use **Add to Outlook** to save the edited response as an unsent reply to the original message in classic Outlook. The editor shows only your response; Outlook adds the prior email. Review the recipient, quoted thread and signature in Drafts before sending. This is Reply, not Reply All. The button is unavailable for summaries and a saved response cannot be added twice. If the original message is no longer accessible, use **Copy text**.
+
 ## Phase documents
 
 - Phase 0 baseline: `docs/phase-0-design-baseline.md`
