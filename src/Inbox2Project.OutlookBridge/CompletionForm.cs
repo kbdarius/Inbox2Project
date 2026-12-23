@@ -43,6 +43,13 @@ internal sealed class CompletionForm : Form
             Text = "ChatGPT via Codex uses the email text and checked context file. No attachments. Replies are drafts only." };
         var summary = new Button { Left = 28, Top = 312, Width = 145, Height = 34, Text = "Summarize" };
         var reply = new Button { Left = 183, Top = 312, Width = 145, Height = 34, Text = "Draft reply" };
+        var models = new Button { Left = 338, Top = 312, Width = 160, Height = 34, Text = "ChatGPT model..." };
+        models.Click += (_, _) =>
+        {
+            using var picker = new SubscriptionModelForm();
+            picker.ShowDialog(this);
+        };
+        Controls.Add(models);
         var cancel = new Button { Left = 338, Top = 312, Width = 160, Height = 34, Text = "Stop", Visible = false };
         var output = new TextBox { Left = 28, Top = 360, Width = 470, Height = 175, Multiline = true,
             ScrollBars = ScrollBars.Vertical, Visible = false };
@@ -89,6 +96,7 @@ internal sealed class CompletionForm : Form
             active = request;
             ClientSize = new Size(530, 600);
             CenterToScreen();
+            models.Visible = false;
             status.Visible = cancel.Visible = true;
             status.Text = draft ? "Drafting reply…" : "Summarizing…";
             summary.Enabled = reply.Enabled = browse.Enabled = include.Enabled = copy.Enabled = false;
@@ -115,6 +123,7 @@ internal sealed class CompletionForm : Form
                 if (!IsDisposed)
                 {
                     if (request.IsCancellationRequested) status.Text = "Stopped or timed out. Email remains saved.";
+                    models.Visible = true;
                     cancel.Visible = output.ReadOnly = false;
                     summary.Enabled = reply.Enabled = browse.Enabled = copy.Enabled = true;
                     include.Enabled = source.TextLength > 0;

@@ -249,7 +249,7 @@ function Commit-And-PushRelease([string]$version) {
         'src/Inbox2Project.OutlookBridge/EmailAssistant.cs',
         'src/Inbox2Project.OutlookBridge/CopilotFolderNameService.cs',
         'src/Inbox2Project.OutlookBridge/CopilotSetupForm.cs',
-        'src/Inbox2Project.OutlookBridge/OpenAiApiKeySetupForm.cs',
+        'src/Inbox2Project.OutlookBridge/SubscriptionModelForm.cs',
         'src/Inbox2Project.OutlookBridge/Program.cs',
         'src/Inbox2Project.OutlookBridge/ProjectSelectorForm.cs',
         'src/Inbox2Project.OutlookBridge/Inbox2Project.OutlookBridge.csproj',
@@ -275,6 +275,8 @@ function Commit-And-PushRelease([string]$version) {
         'tests/Inbox2Project.Tests/ExportWorkflowSubprojectTests.cs'
     )
 
+    $retiredSetup = 'src/Inbox2Project.OutlookBridge/OpenAiApiKeySetupForm.cs'
+    if (git ls-files --deleted -- $retiredSetup) { $releasePaths += $retiredSetup }
     $untracked = @(git status --short --untracked-files=all | Where-Object { $_ -match '^\?\? ' } | ForEach-Object { $_.Substring(3) })
     $excludedLocalFiles = @('docs/github-models-api-integration-guide.md')
     $unexpected = @($untracked | Where-Object { $_ -notin $releasePaths -and $_ -notin $excludedLocalFiles })

@@ -26,7 +26,7 @@ internal sealed class ProjectSelectorForm : Form
     private readonly List<ProjectOption> _projects;
     private readonly TabControl _tabs;
     private IAiFolderNameService _aiFolderNameService;
-    private readonly OpenAiFolderNameService _openAiService;
+    private readonly IAiFolderNameService _openAiService;
     private readonly CopilotFolderNameService _copilotService;
 
     private readonly ComboBox _projectCombo;
@@ -68,7 +68,7 @@ internal sealed class ProjectSelectorForm : Form
         string suggestedBaseName,
         string senderName,
         DateTimeOffset receivedAt,
-        OpenAiFolderNameService openAiService,
+        IAiFolderNameService openAiService,
         CopilotFolderNameService copilotService)
     {
         _settingsService = settingsService;
@@ -229,7 +229,7 @@ internal sealed class ProjectSelectorForm : Form
             DropDownStyle = ComboBoxStyle.DropDownList,
         };
         _aiProviderCombo.Items.Add("No AI naming");
-        _aiProviderCombo.Items.Add("OpenAI API (choose model in setup)");
+        _aiProviderCombo.Items.Add("ChatGPT subscription (via Codex)");
         _aiProviderCombo.Items.Add("GitHub Copilot (uses your plan's AI credits)");
         _aiProviderCombo.SelectedIndex = settings.AiProvider switch
         {
@@ -272,7 +272,7 @@ internal sealed class ProjectSelectorForm : Form
             }
             else
             {
-                using var form = new OpenAiApiKeySetupForm(_openAiService);
+                using var form = new SubscriptionModelForm();
                 form.ShowDialog(this);
             }
 
@@ -914,7 +914,10 @@ internal sealed class ProjectSelectorForm : Form
         {
             _aiStatusLabel.ForeColor = System.Drawing.Color.DimGray;
             _aiStatusLabel.Text = "AI naming is off.";
-            _aiSetupLink.Visible = false;
+            _aiSetupLink.Text = "Choose ChatGPT model for summaries and replies";
+            _aiSetupLink.Links.Clear();
+            _aiSetupLink.Links.Add(0, _aiSetupLink.Text.Length);
+            _aiSetupLink.Visible = true;
             return;
         }
 
@@ -923,11 +926,12 @@ internal sealed class ProjectSelectorForm : Form
             : _openAiService;
         _aiSetupLink.Text = selectedProvider == AiNamingProvider.Copilot
             ? "Check GitHub Copilot sign-in"
-            : "Set up OpenAI API key and model";
+            : "Choose ChatGPT subscription model";
         _aiSetupLink.Links.Clear();
         _aiSetupLink.Links.Add(0, _aiSetupLink.Text.Length);
 
         var setupState = await _aiFolderNameService.GetSetupStateAsync();
+        if (IsDisposed || _aiProviderCombo.SelectedIndex != (selectedProvider == AiNamingProvider.Copilot ? 2 : 1)) return;
 
         if (selectedProvider == AiNamingProvider.Copilot)
         {
@@ -973,32 +977,8 @@ internal sealed class ProjectSelectorForm : Form
             return;
         }
 
-        if (!setupState.IsConfigured)
-        {
-            _aiStatusLabel.ForeColor = System.Drawing.Color.DarkRed;
-            _aiStatusLabel.Text = "Add an OpenAI API key to enable AI naming.";
-            _aiSetupLink.Visible = true;
-            return;
-        }
-
-        if (!setupState.IsServiceAvailable)
-        {
-            _aiStatusLabel.ForeColor = System.Drawing.Color.DarkRed;
-            _aiStatusLabel.Text = "The OpenAI service could not be reached. Check the internet connection and try again.";
-            _aiSetupLink.Visible = true;
-            return;
-        }
-
-        if (!setupState.IsModelAvailable)
-        {
-            _aiStatusLabel.ForeColor = System.Drawing.Color.DarkRed;
-            _aiStatusLabel.Text = $"The API key was rejected or does not have access to {_openAiService.ModelName}. Open setup to replace the key and test both models.";
-            _aiSetupLink.Visible = true;
-            return;
-        }
-
-        _aiStatusLabel.ForeColor = System.Drawing.Color.DarkGreen;
-        _aiStatusLabel.Text = $"OpenAI naming is ready ({setupState.SelectedModelName ?? _aiFolderNameService.ModelName}).";
+        _aiStatusLabel.ForeColor = setupState.IsConfigured ? Color.DarkGreen : Color.DarkRed;
+        _aiStatusLabel.Text = setupState.StatusMessage;
         _aiSetupLink.Visible = true;
     }
 

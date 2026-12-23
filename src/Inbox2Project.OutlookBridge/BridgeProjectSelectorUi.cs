@@ -7,13 +7,13 @@ public sealed class BridgeProjectSelectorUi : IProjectSelectorUi
 {
     internal ProjectSelectionResult? Selection { get; private set; }
     private readonly ISettingsService _settingsService;
-    private readonly OpenAiFolderNameService _openAiService;
+    private readonly IAiFolderNameService _openAiService;
     private readonly CopilotFolderNameService _copilotService;
     private readonly IPathSafetyService _pathSafetyService;
 
     public BridgeProjectSelectorUi(
         ISettingsService settingsService,
-        OpenAiFolderNameService openAiService,
+        IAiFolderNameService openAiService,
         CopilotFolderNameService copilotService)
     {
         _settingsService = settingsService;

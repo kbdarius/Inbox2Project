@@ -14,6 +14,13 @@ internal static class Program
     [STAThread]
     public static async Task Main(string[] args)
     {
+        if (args.Contains("--chatgpt-settings", StringComparer.OrdinalIgnoreCase))
+        {
+            using var picker = new SubscriptionModelForm();
+            picker.ShowDialog();
+            return;
+        }
+
         if (args.Any(argument => string.Equals(argument, "--migrate-settings", StringComparison.OrdinalIgnoreCase)))
         {
             try
@@ -54,8 +61,7 @@ internal static class Program
         try
         {
             using var mailExporter = LoadSingleSelectionFromOutlook(out var selected);
-            using var httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
-            var openAiService = new OpenAiFolderNameService(httpClient);
+            var openAiService = new SubscriptionNamingService();
             await using var copilotService = new CopilotFolderNameService();
 
             var settingsService = new SettingsService();
