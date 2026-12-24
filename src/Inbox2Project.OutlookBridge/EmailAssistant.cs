@@ -55,7 +55,7 @@ internal static class EmailAssistant
     internal sealed record Response(string Action, string Text, string Query, string To, string Subject);
 
     internal static async Task<Response> ChatAsync(OutlookItemSelection mail, ProjectSelectionResult? project,
-        string? contextPath, IReadOnlyList<Turn> history, string question, CancellationToken token)
+        string? contextPath, IReadOnlyList<Turn> history, string question, CancellationToken token, bool useHermes = false)
     {
         var context = "";
         if (contextPath != null)
@@ -68,6 +68,22 @@ internal static class EmailAssistant
                 if (count > 32000) throw new InvalidOperationException("Choose a shorter context file (32,000 characters maximum) or uncheck context.");
                 return new string(buffer, 0, count);
             }, token).WaitAsync(TimeSpan.FromSeconds(15), token);
+        }
+
+        if (useHermes)
+        {
+            var recent = JsonSerializer.Serialize(history.TakeLast(4));
+            if (recent.Length > 3500) recent = JsonSerializer.Serialize(history.TakeLast(2));
+            if (recent.Length > 3500) recent = "[]";
+            var payload = HermesEmailClient.Request(mail, question, contextPath == null ? null : context, recent);
+            var raw = await HermesEmailClient.AskAsync(payload, token);
+            var answer = JsonSerializer.Deserialize<Response>(raw);
+            if (answer == null || string.IsNullOrWhiteSpace(answer.Text)
+                || answer.Action is not ("answer" or "search" or "compose" or "reply")
+                || (answer.Action == "reply" && mail.ItemType != OutlookItemType.MailItem)
+                || (answer.Action == "search" && string.IsNullOrWhiteSpace(answer.Query)))
+                throw new InvalidOperationException("Hermes returned an invalid proposal. Nothing was changed.");
+            return answer;
         }
 
         var destination = project == null ? null : new DirectoryInfo(project.ProjectPath);

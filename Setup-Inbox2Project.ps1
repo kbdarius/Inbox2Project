@@ -267,6 +267,8 @@ function Commit-And-PushRelease([string]$version) {
         'src/Inbox2Project/Services/OpenAiFolderNameService.cs',
         'src/Inbox2Project/Services/OpenAiBillingService.cs',
         'src/Inbox2Project/Services/ExportWorkflowService.cs',
+        'src/Inbox2Project/Services/HermesEmailClient.cs',
+        'tests/Inbox2Project.Tests/HermesEmailClientTests.cs',
         'src/Inbox2Project/Services/PathSafetyService.cs',
         'src/Inbox2Project/Services/IProjectSelectorUi.cs',
         'src/Inbox2Project/Services/ISettingsService.cs',

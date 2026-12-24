@@ -17,6 +17,8 @@ internal sealed class EmailChatForm : Form
 
     private readonly Label subject = new() { Dock = DockStyle.Fill, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false };
     private readonly CheckBox context = new() { AutoSize = true, Margin = new Padding(3, 9, 6, 3) };
+    private readonly CheckBox hermes = new() { Text = "Hermes", AutoSize = true, Margin = new Padding(3, 9, 6, 3),
+        Checked = HermesEmailClient.Installed, AccessibleDescription = "Local Hermes host using ChatGPT subscription" };
     private readonly RichTextBox transcript = new() { Dock = DockStyle.Fill, ReadOnly = true, BackColor = Color.White,
         BorderStyle = BorderStyle.FixedSingle, DetectUrls = false, HideSelection = false };
     private readonly TextBox input = new() { Dock = DockStyle.Fill, Multiline = true, ScrollBars = ScrollBars.Vertical,
@@ -66,7 +68,17 @@ internal sealed class EmailChatForm : Form
         Span(status, 5);
         var browse = new Button { Text = "Context…", AutoSize = true };
         var model = new Button { Text = "Model…", AutoSize = true };
-        tools.Controls.AddRange([context, browse, model, original]);
+        tools.Controls.AddRange([hermes, context, browse, model, original]);
+        void ResetScope()
+        {
+            history.Clear();
+            proposal = null;
+            action.Visible = copy.Visible = false;
+            model.Enabled = !hermes.Checked;
+        }
+        hermes.CheckedChanged += (_, _) => ResetScope();
+        context.CheckedChanged += (_, _) => ResetScope();
+        model.Enabled = !hermes.Checked;
         actions.Controls.AddRange([action, selected, copy]);
         SwitchTo(saved, savedTarget);
         SetContext(null);
@@ -78,7 +90,7 @@ internal sealed class EmailChatForm : Form
             {
                 var detected = await Task.Run(() => EmailAssistant.FindContext(project.ProjectPath))
                     .WaitAsync(TimeSpan.FromSeconds(5));
-                if (autoDetect && Visible && !IsDisposed) SetContext(detected);
+                if (autoDetect && Visible && !IsDisposed && active == null && history.Count == 0) SetContext(detected);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TimeoutException or ArgumentException)
             {
@@ -89,7 +101,7 @@ internal sealed class EmailChatForm : Form
         {
             autoDetect = false;
             using var picker = new ContextPickerForm(contextPath, project?.ProjectPath);
-            if (picker.ShowDialog(this) == DialogResult.OK) SetContext(picker.SelectedPath);
+            if (picker.ShowDialog(this) == DialogResult.OK) { ResetScope(); SetContext(picker.SelectedPath); }
         };
         model.Click += (_, _) => { using var picker = new SubscriptionModelForm(); picker.ShowDialog(this); };
         original.Click += (_, _) =>
@@ -171,15 +183,17 @@ internal sealed class EmailChatForm : Form
     {
         var question = input.Text.Trim();
         if (question.Length == 0) return;
-        using var request = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        using var request = new CancellationTokenSource(TimeSpan.FromMinutes(hermes.Checked ? 4 : 2));
         active = request;
         tools.Enabled = actions.Enabled = input.Enabled = false;
         ask.Text = "Stop";
-        status.Text = "Waiting for ChatGPT…";
+        status.Text = hermes.Checked ? "Starting local Hermes · ChatGPT subscription…" : "Waiting for ChatGPT…";
+        action.Visible = copy.Visible = false;
+        proposal = null;
         try
         {
             var answer = await EmailAssistant.ChatAsync(mail, project, context.Checked ? contextPath : null,
-                history, question, request.Token);
+                history, question, request.Token, hermes.Checked);
             request.Token.ThrowIfCancellationRequested();
             if (IsDisposed || !Visible) return;
             history.Add(new("user", question));
@@ -195,7 +209,7 @@ internal sealed class EmailChatForm : Form
                 "reply" => "\n\nReply to the active email in Outlook",
                 _ => ""
             };
-            Append("ChatGPT", answer.Text + details);
+            Append(hermes.Checked ? "Hermes" : "ChatGPT", answer.Text + details);
             copy.Visible = true;
             action.Text = answer.Action switch
             {
