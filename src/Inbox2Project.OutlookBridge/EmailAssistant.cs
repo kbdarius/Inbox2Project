@@ -60,11 +60,14 @@ internal static class EmailAssistant
         var context = "";
         if (contextPath != null)
         {
-            using var reader = File.OpenText(contextPath);
-            var buffer = new char[32001];
-            var count = await reader.ReadBlockAsync(buffer.AsMemory(), token);
-            if (count > 32000) throw new InvalidOperationException("Choose a shorter context file (32,000 characters maximum) or uncheck context.");
-            context = new string(buffer, 0, count);
+            context = await Task.Run(() =>
+            {
+                using var reader = File.OpenText(contextPath);
+                var buffer = new char[32001];
+                var count = reader.ReadBlock(buffer, 0, buffer.Length);
+                if (count > 32000) throw new InvalidOperationException("Choose a shorter context file (32,000 characters maximum) or uncheck context.");
+                return new string(buffer, 0, count);
+            }, token).WaitAsync(TimeSpan.FromSeconds(15), token);
         }
 
         var destination = project == null ? null : new DirectoryInfo(project.ProjectPath);

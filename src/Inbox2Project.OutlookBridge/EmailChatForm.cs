@@ -69,13 +69,27 @@ internal sealed class EmailChatForm : Form
         tools.Controls.AddRange([context, browse, model, original]);
         actions.Controls.AddRange([action, selected, copy]);
         SwitchTo(saved, savedTarget);
-        try { SetContext(project == null ? null : EmailAssistant.FindContext(project.ProjectPath)); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SetContext(null); }
+        SetContext(null);
+        var autoDetect = project != null;
+        Shown += async (_, _) =>
+        {
+            if (project == null || !autoDetect) return;
+            try
+            {
+                var detected = await Task.Run(() => EmailAssistant.FindContext(project.ProjectPath))
+                    .WaitAsync(TimeSpan.FromSeconds(5));
+                if (autoDetect && Visible && !IsDisposed) SetContext(detected);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TimeoutException or ArgumentException)
+            {
+                if (autoDetect && Visible && !IsDisposed) status.Text = "Context unavailable. Choose a file or ask with email only.";
+            }
+        };
         browse.Click += (_, _) =>
         {
-            using var picker = new OpenFileDialog { InitialDirectory = project?.ProjectPath ?? "",
-                Filter = "Project context|*.yaml;*.yml;*.md;*.txt;*.json" };
-            if (picker.ShowDialog(this) == DialogResult.OK) SetContext(picker.FileName);
+            autoDetect = false;
+            using var picker = new ContextPickerForm(contextPath, project?.ProjectPath);
+            if (picker.ShowDialog(this) == DialogResult.OK) SetContext(picker.SelectedPath);
         };
         model.Click += (_, _) => { using var picker = new SubscriptionModelForm(); picker.ShowDialog(this); };
         original.Click += (_, _) =>
@@ -86,6 +100,7 @@ internal sealed class EmailChatForm : Form
         selected.Click += (_, _) => WithOutlook(() =>
         {
             var result = outlook.ReadSelectedResult();
+            autoDetect = false;
             SwitchTo(result.Mail, result.Target);
             original.Visible = true;
             context.Checked = false;
@@ -109,7 +124,7 @@ internal sealed class EmailChatForm : Form
             if (active == null) await AskAsync();
         };
         Shown += (_, _) => input.Focus();
-        FormClosing += (_, _) => active?.Cancel();
+        FormClosing += (_, _) => { autoDetect = false; active?.Cancel(); };
         Disposed += (_, _) => outlook.Dispose();
     }
 

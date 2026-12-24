@@ -246,6 +246,7 @@ function Commit-And-PushRelease([string]$version) {
         'Setup-Inbox2Project.ps1',
         'src/Inbox2Project.OutlookBridge/BridgeProjectSelectorUi.cs',
         'src/Inbox2Project.OutlookBridge/CompletionForm.cs',
+        'src/Inbox2Project.OutlookBridge/ContextPickerForm.cs',
         'src/Inbox2Project.OutlookBridge/ChatIcon.cs',
         'src/Inbox2Project.OutlookVstoAddIn/Inbox2ProjectAddIn.cs',
         'src/Inbox2Project.OutlookVstoAddIn/Inbox2Project.OutlookVstoAddIn.csproj',
