@@ -58,7 +58,7 @@ internal sealed class OutlookChatActions : IDisposable
             item = selection[1];
             if ((int)item.Class != 43) throw new InvalidOperationException("Select a mail message.");
             folder = item.Parent;
-            var target = new OutlookReplyTarget((string)item.EntryID, (string)folder.StoreID);
+            OutlookReplyTarget target = OutlookReplyTarget.Capture(item, folder);
             var mail = new OutlookItemSelection(OutlookItemType.MailItem, (string?)item.Subject ?? "",
                 (string?)item.SenderName ?? "", new DateTimeOffset((DateTime)item.ReceivedTime), "",
                 (string?)item.Body ?? "", Array.Empty<AttachmentData>());

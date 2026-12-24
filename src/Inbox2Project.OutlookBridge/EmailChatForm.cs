@@ -14,6 +14,7 @@ internal sealed class EmailChatForm : Form
     private EmailAssistant.Response? proposal;
     private CancellationTokenSource? active;
     private string? contextPath;
+    private bool trackerFollowup;
 
     private readonly Label subject = new() { Dock = DockStyle.Fill, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false };
     private readonly CheckBox context = new() { AutoSize = true, Margin = new Padding(3, 9, 6, 3) };
@@ -71,6 +72,7 @@ internal sealed class EmailChatForm : Form
         tools.Controls.AddRange([hermes, context, browse, model, original]);
         void ResetScope()
         {
+            trackerFollowup = false;
             history.Clear();
             proposal = null;
             action.Visible = copy.Visible = false;
@@ -117,7 +119,11 @@ internal sealed class EmailChatForm : Form
             original.Visible = true;
             context.Checked = false;
         });
-        action.Click += (_, _) => WithOutlook(ApplyProposal);
+        action.Click += async (_, _) =>
+        {
+            if (proposal?.Action == "tracker") await ReviewTrackerAsync();
+            else WithOutlook(ApplyProposal);
+        };
         copy.Click += (_, _) =>
         {
             if (proposal == null) return;
@@ -151,6 +157,7 @@ internal sealed class EmailChatForm : Form
 
     private void SwitchTo(OutlookItemSelection item, OutlookReplyTarget? replyTarget)
     {
+        trackerFollowup = false;
         mail = item;
         target = replyTarget;
         subject.Text = item.ItemType == OutlookItemType.MailItem
@@ -192,10 +199,19 @@ internal sealed class EmailChatForm : Form
         proposal = null;
         try
         {
+            var tracker = hermes.Checked && target != null &&
+                (System.Text.RegularExpressions.Regex.IsMatch(question, @"(?i)\b(update|mark|add|record)\b.*\bavailability\s+tracker\b")
+                 || trackerFollowup && System.Text.RegularExpressions.Regex.IsMatch(question, @"\b20\d\d\b"));
+            if (tracker || hermes.Checked) target?.Verify();
+            var query = tracker && trackerFollowup ? "Availability tracker update clarification: " + question : question;
             var answer = await EmailAssistant.ChatAsync(mail, project, context.Checked ? contextPath : null,
-                history, question, request.Token, hermes.Checked);
+                history, query, request.Token, hermes.Checked);
             request.Token.ThrowIfCancellationRequested();
             if (IsDisposed || !Visible) return;
+            if (hermes.Checked) target?.Verify();
+            trackerFollowup = tracker && string.IsNullOrWhiteSpace(answer.Query);
+            if (tracker && answer.Action == "answer" && !trackerFollowup)
+                answer = answer with { Action = "tracker" };
             history.Add(new("user", question));
             history.Add(new("assistant", JsonSerializer.Serialize(answer)));
             while (history.Count > 2 && history.Sum(t => t.Text.Length) > 32000) history.RemoveRange(0, 2);
@@ -214,6 +230,7 @@ internal sealed class EmailChatForm : Form
             action.Text = answer.Action switch
             {
                 "search" => "Search inbox in Outlook",
+                "tracker" => "Preview availability changes",
                 "reply" when target != null => "Review reply in Outlook",
                 "compose" => "Review email in Outlook",
                 _ => ""
@@ -245,6 +262,48 @@ internal sealed class EmailChatForm : Form
         }
     }
 
+    private async Task ReviewTrackerAsync()
+    {
+        if (target == null || proposal == null || active != null) return;
+        using var request = new CancellationTokenSource(TimeSpan.FromMinutes(6));
+        active = request;
+        tools.Enabled = actions.Enabled = input.Enabled = false;
+        ask.Text = "Stop";
+        status.Text = "Checking the open tracker…";
+        try
+        {
+            target.Verify();
+            var result = await HermesEmailClient.ReviewTrackerAsync(mail.Sender, proposal.Query, preview =>
+            {
+                request.Token.ThrowIfCancellationRequested();
+                target.Verify();
+                if (MessageBox.Show(this, preview + "\n\nApply these fills and save?", "Review availability",
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                    return false;
+                target.Verify();
+                ask.Enabled = false;
+                status.Text = "Saving and verifying in Excel…";
+                return true;
+            }, request.Token);
+            if (!IsDisposed) { Append("Hermes", result); status.Text = result; }
+        }
+        catch (Exception ex)
+        {
+            if (!IsDisposed) Append("Hermes", request.IsCancellationRequested ? "Preview stopped." : ex.Message);
+        }
+        finally
+        {
+            active = null;
+            if (!IsDisposed)
+            {
+                tools.Enabled = actions.Enabled = input.Enabled = ask.Enabled = true;
+                ask.Text = "Ask";
+                action.Visible = false;
+                status.Text = "See the tracker result above.";
+            }
+        }
+    }
+
     private void WithOutlook(Action operation)
     {
         try { operation(); }
@@ -264,6 +323,7 @@ internal sealed class EmailChatForm : Form
         action.Enabled = false;
         try
         {
+            target?.Verify();
             if (proposal.Action == "reply" && target != null) target.OpenReply(proposal.Text);
             else if (proposal.Action == "compose") OutlookChatActions.OpenMessage(proposal);
             action.Visible = false;

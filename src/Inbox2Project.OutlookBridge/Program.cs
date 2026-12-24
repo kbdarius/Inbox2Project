@@ -272,7 +272,7 @@ internal static class Program
             DateTime received = mail.ReceivedTime;
             var receivedAt = received == DateTime.MinValue ? DateTimeOffset.Now : new DateTimeOffset(received);
 
-            var exporter = new OutlookMailExporter((object)mail);
+            var exporter = new OutlookMailExporter((object)mail, inspector);
             item = null;
 
             // The overall constructor call below is dynamically bound (several arguments are
@@ -307,7 +307,7 @@ internal static class Program
         public OutlookReplyTarget? ReplyTarget { get; }
         private bool _disposed;
 
-        public OutlookMailExporter(object mail)
+        public OutlookMailExporter(object mail, bool inspector)
         {
             _mail = mail;
             // Capture identity now. The selection can change while the user edits the reply.
@@ -318,7 +318,7 @@ internal static class Program
                 folder = ((dynamic)mail).Parent;
                 var store = TryGetStringProperty(folder, "StoreID");
                 if (!string.IsNullOrWhiteSpace(entry) && !string.IsNullOrWhiteSpace(store))
-                    ReplyTarget = new OutlookReplyTarget(entry, store);
+                    ReplyTarget = OutlookReplyTarget.Capture(mail, folder, inspector);
             }
             catch (System.Runtime.InteropServices.COMException) { /* Export still works without a reply target. */ }
             finally

@@ -7,8 +7,43 @@ using Inbox2Project.Services;
 
 namespace Inbox2Project.OutlookBridge;
 
-internal sealed record OutlookReplyTarget(string EntryId, string StoreId)
+internal sealed record OutlookReplyTarget(string EntryId, string StoreId, string FolderId, DateTime Modified, bool Inspector = false)
 {
+    internal static OutlookReplyTarget Capture(dynamic item, dynamic folder, bool inspector = false) =>
+        new((string)item.EntryID, (string)folder.StoreID, (string)folder.EntryID,
+            (DateTime)item.LastModificationTime, inspector);
+
+    internal void Verify()
+    {
+        var objects = new Stack<object>();
+        dynamic Track(object value) { objects.Push(value); return value; }
+        try
+        {
+            dynamic app = Track(Activator.CreateInstance(Type.GetTypeFromProgID("Outlook.Application")!)!);
+            dynamic window = Track(Inspector ? app.ActiveInspector() : app.ActiveExplorer());
+            dynamic item;
+            if (Inspector) item = Track(window.CurrentItem);
+            else
+            {
+                dynamic selection = Track(window.Selection);
+                if (selection.Count != 1) throw new InvalidOperationException("Select the original email.");
+                item = Track(selection[1]);
+            }
+            Check(item, Track(item.Parent));
+        }
+        finally
+        {
+            foreach (var value in objects)
+                if (Marshal.IsComObject(value)) Marshal.ReleaseComObject(value);
+        }
+    }
+
+    private void Check(dynamic item, dynamic folder)
+    {
+        if ((int)item.Class != 43 || !(bool)item.Saved || this != Capture(item, folder, Inspector))
+            throw new InvalidOperationException("The email changed or moved. Reopen chat from the original selection.");
+    }
+
     internal static string PrependHtml(string html, string text)
     {
         var body = Regex.Match(html, @"<body\b[^>]*>", RegexOptions.IgnoreCase);
@@ -28,6 +63,7 @@ internal sealed record OutlookReplyTarget(string EntryId, string StoreId)
             dynamic app = Track(Activator.CreateInstance(type)!);
             dynamic session = Track(app.Session);
             dynamic original = Track(session.GetItemFromID(EntryId, StoreId));
+            Check(original, Track(original.Parent));
             dynamic draft = Track(original.Reply());
             string quoted = draft.Body ?? "";
             string body = original.Body ?? "";

@@ -32,6 +32,45 @@ public static class HermesEmailClient
         return json;
     }
 
+    public static async Task<string> ReviewTrackerAsync(string sender, string dates,
+        Func<string, bool> review, CancellationToken token)
+    {
+        var folder = Path.GetDirectoryName(Script)!;
+        var start = new ProcessStartInfo(Path.GetFullPath(Path.Combine(folder, @"..\v1.0.8\.venv\Scripts\python.exe"))) {
+            WorkingDirectory = folder, UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+            StandardInputEncoding = new System.Text.UTF8Encoding(false)
+        };
+        foreach (var arg in new[] { "-I", "-B", Path.Combine(folder, "src", "tracker.py") })
+            start.ArgumentList.Add(arg);
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("Update Hermes setup.");
+        _ = process.StandardError.BaseStream.CopyToAsync(Stream.Null);
+        async Task<JsonElement> Read(CancellationToken ct)
+        {
+            var line = await process.StandardOutput.ReadLineAsync(ct);
+            if (line == null) throw new IOException("No tracker response. Check Excel before retrying.");
+            var response = JsonSerializer.Deserialize<JsonElement>(line);
+            if (response.TryGetProperty("error", out var error)) throw new InvalidOperationException(error.GetString());
+            return response;
+        }
+        try
+        {
+            await process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new {
+                person = sender, dates = dates.Split(',', StringSplitOptions.TrimEntries)
+            }));
+            var response = await Read(token);
+            if (response.TryGetProperty("preview", out var preview))
+            {
+                bool approved = review(preview.GetString()!);
+                token.ThrowIfCancellationRequested();
+                await process.StandardInput.WriteLineAsync(approved ? "APPLY" : "CANCEL");
+                response = await Read(CancellationToken.None);
+            }
+            return response.GetProperty("result").GetString()!;
+        }
+        finally { process.StandardInput.Close(); }
+    }
+
     public static async Task<string> AskAsync(string request, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
