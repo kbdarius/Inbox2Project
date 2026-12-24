@@ -14,6 +14,19 @@ internal static class Program
     [STAThread]
     public static async Task Main(string[] args)
     {
+        if (args.Contains("--chat") || args.Contains("--read-chat"))
+        {
+            try
+            {
+                using var source = LoadSingleSelectionFromOutlook(out var item, chatOnly: true,
+                    inspector: args.Contains("--read-chat"));
+                using var chat = new EmailChatForm(item, null, source?.ReplyTarget);
+                chat.ShowDialog();
+            }
+            catch (Exception ex) { MessageBox.Show(ex.Message, AppInfo.WindowTitle("AI Chat")); }
+            return;
+        }
+
         if (args.Contains("--chatgpt-settings", StringComparer.OrdinalIgnoreCase))
         {
             using var picker = new SubscriptionModelForm();
@@ -68,7 +81,19 @@ internal static class Program
             await settingsService.LoadAsync();
             IAiFolderNameService aiFolderNameService = openAiService;
             var loggingService = new JsonLinesLoggingService();
-            var selector = new BridgeProjectSelectorUi(settingsService, openAiService, copilotService);
+            var selector = new BridgeProjectSelectorUi(settingsService, openAiService, copilotService)
+            {
+                OpenChat = project =>
+                {
+                    var thread = new Thread(() =>
+                    {
+                        using var chat = new EmailChatForm(selected, project, mailExporter.ReplyTarget);
+                        chat.ShowDialog();
+                    });
+                    thread.SetApartmentState(ApartmentState.STA);
+                    thread.Start();
+                }
+            };
             var handler = new SaveToInbox2ProjectCommandHandler(
                 new SelectionValidationService(),
                 new ExportWorkflowService(
@@ -172,7 +197,13 @@ internal static class Program
     }
 
     private static OutlookMailExporter LoadSingleSelectionFromOutlook(out OutlookItemSelection selection)
+        => LoadSingleSelectionFromOutlook(out selection, chatOnly: false, inspector: false)!;
+
+    private static OutlookMailExporter? LoadSingleSelectionFromOutlook(out OutlookItemSelection selection,
+        bool chatOnly, bool inspector)
     {
+        selection = new OutlookItemSelection(OutlookItemType.Unknown, "", "", DateTimeOffset.Now,
+            "", "", Array.Empty<AttachmentData>());
         var appType = Type.GetTypeFromProgID("Outlook.Application")
             ?? throw new InvalidOperationException("Outlook COM automation is not available on this machine.");
         dynamic app = Activator.CreateInstance(appType)
@@ -183,34 +214,43 @@ internal static class Program
 
         try
         {
-            explorer = app.ActiveExplorer();
-            if (explorer is null)
+            if (inspector)
             {
-                throw new InvalidOperationException("No active Outlook explorer was found.");
+                explorer = app.ActiveInspector();
+                if (explorer == null) throw new InvalidOperationException("The open message is no longer available.");
+                item = ((dynamic)explorer).CurrentItem;
             }
-
-            dynamic explorerDyn = explorer;
-            itemSelection = explorerDyn.Selection;
-            dynamic selectionDyn = itemSelection ?? throw new InvalidOperationException("Could not access Outlook selection.");
-            if ((int)selectionDyn.Count != 1)
+            else
             {
-                throw new InvalidOperationException("Select exactly one email in Outlook and retry.");
+                explorer = app.ActiveExplorer();
+                if (explorer is null)
+                {
+                    if (chatOnly) return null;
+                    throw new InvalidOperationException("No active Outlook explorer was found.");
+                }
+                itemSelection = ((dynamic)explorer).Selection;
+                dynamic selectionDyn = itemSelection ?? throw new InvalidOperationException("Could not access Outlook selection.");
+                if ((int)selectionDyn.Count != 1)
+                {
+                    if (chatOnly) return null;
+                    throw new InvalidOperationException("Select exactly one email in Outlook and retry.");
+                }
+                item = selectionDyn[1];
             }
-
-            item = selectionDyn[1];
             const int mailItemClass = 43;
             var itemClass = TryGetInt32Property(item, "Class");
             var messageClass = TryGetStringProperty(item, "MessageClass") ?? string.Empty;
             var isMailLike = itemClass == mailItemClass || messageClass.StartsWith("IPM.Note", StringComparison.OrdinalIgnoreCase);
             if (!isMailLike)
             {
+                if (chatOnly) return null;
                 throw new InvalidOperationException($"Selected Outlook item is not a supported mail item. Class={itemClass?.ToString() ?? "unknown"}, MessageClass={messageClass}.");
             }
 
             dynamic mail = item;
 
             var attachments = new List<AttachmentData>();
-            int attachmentCount = (int)mail.Attachments.Count;
+            int attachmentCount = chatOnly ? 0 : (int)mail.Attachments.Count;
             for (var i = 1; i <= attachmentCount; i++)
             {
                 dynamic attachment = mail.Attachments[i];

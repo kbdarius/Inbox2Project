@@ -8,7 +8,7 @@ internal sealed class EmailChatForm : Form
 {
     private readonly OutlookChatActions outlook = new();
     private readonly List<EmailAssistant.Turn> history = new();
-    private readonly ProjectSelectionResult project;
+    private readonly ProjectSelectionResult? project;
     private OutlookItemSelection mail;
     private OutlookReplyTarget? target;
     private EmailAssistant.Response? proposal;
@@ -24,13 +24,13 @@ internal sealed class EmailChatForm : Form
     private readonly Button ask = new() { Text = "Ask", Dock = DockStyle.Fill, BackColor = Color.Teal, ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
     private readonly Button action = new() { AutoSize = true, Visible = false };
     private readonly Button selected = new() { Text = "Use selected result", AutoSize = true, Visible = false };
-    private readonly Button original = new() { Text = "Back to saved email", AutoSize = true, Visible = false };
+    private readonly Button original = new() { Text = "Back to original", AutoSize = true, Visible = false };
     private readonly Button copy = new() { Text = "Copy answer", AutoSize = true, Visible = false };
     private readonly FlowLayoutPanel tools = new() { Dock = DockStyle.Fill, AutoSize = true };
     private readonly FlowLayoutPanel actions = new() { Dock = DockStyle.Fill, AutoSize = true };
     private readonly Label status = new() { Dock = DockStyle.Fill, AutoEllipsis = true, ForeColor = Color.DimGray, UseMnemonic = false };
 
-    public EmailChatForm(OutlookItemSelection saved, ProjectSelectionResult destination, OutlookReplyTarget? savedTarget)
+    public EmailChatForm(OutlookItemSelection saved, ProjectSelectionResult? destination, OutlookReplyTarget? savedTarget)
     {
         project = destination;
         mail = saved;
@@ -69,11 +69,11 @@ internal sealed class EmailChatForm : Form
         tools.Controls.AddRange([context, browse, model, original]);
         actions.Controls.AddRange([action, selected, copy]);
         SwitchTo(saved, savedTarget);
-        try { SetContext(EmailAssistant.FindContext(project.ProjectPath)); }
+        try { SetContext(project == null ? null : EmailAssistant.FindContext(project.ProjectPath)); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SetContext(null); }
         browse.Click += (_, _) =>
         {
-            using var picker = new OpenFileDialog { InitialDirectory = project.ProjectPath,
+            using var picker = new OpenFileDialog { InitialDirectory = project?.ProjectPath ?? "",
                 Filter = "Project context|*.yaml;*.yml;*.md;*.txt;*.json" };
             if (picker.ShowDialog(this) == DialogResult.OK) SetContext(picker.FileName);
         };
@@ -126,12 +126,15 @@ internal sealed class EmailChatForm : Form
     {
         mail = item;
         target = replyTarget;
-        subject.Text = $"{item.Sender}  ·  {item.Subject}";
+        subject.Text = item.ItemType == OutlookItemType.MailItem
+            ? $"{item.Sender}  ·  {item.Subject}" : "AI Chat  ·  No email selected";
         proposal = null;
         action.Visible = copy.Visible = false;
         // Keep earlier exchanges visible, but never use another message's history to draft a reply.
         history.Clear();
-        Append("Active email", $"{item.Subject}\nFrom {item.Sender} · {item.ReceivedAt:g}");
+        if (item.ItemType == OutlookItemType.Unknown)
+            Append("AI Chat", "Search your inbox or compose a new message. Select an Outlook result to discuss it here.");
+        else Append("Active email", $"{item.Subject}\nFrom {item.Sender} · {item.ReceivedAt:g}");
         status.Text = "Enter to ask · Shift+Enter for a new line · Attachments excluded";
     }
 

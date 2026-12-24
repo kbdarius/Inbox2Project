@@ -106,6 +106,10 @@ internal sealed class CompletionForm : Form
             chat.ShowDialog(this);
         };
         FormClosed += (_, _) => chat?.Dispose();
+        ai.Text = "AI Chat";
+        ai.Image = ChatIcon.Create(23);
+        ai.TextImageRelation = TextImageRelation.ImageBeforeText;
+        ai.Disposed += (_, _) => ai.Image?.Dispose();
         Controls.Add(ai);
     }
 }

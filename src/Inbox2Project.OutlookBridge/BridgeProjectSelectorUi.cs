@@ -6,6 +6,7 @@ namespace Inbox2Project.OutlookBridge;
 public sealed class BridgeProjectSelectorUi : IProjectSelectorUi
 {
     internal ProjectSelectionResult? Selection { get; private set; }
+    internal Action<ProjectSelectionResult?>? OpenChat { get; init; }
     private readonly ISettingsService _settingsService;
     private readonly IAiFolderNameService _openAiService;
     private readonly CopilotFolderNameService _copilotService;
@@ -42,6 +43,7 @@ public sealed class BridgeProjectSelectorUi : IProjectSelectorUi
             receivedAt,
             _openAiService,
             _copilotService);
+        form.ChatRequested += OpenChat;
         var result = form.ShowDialog();
         if (result == DialogResult.OK && !string.IsNullOrWhiteSpace(form.SelectedProjectPath))
         {

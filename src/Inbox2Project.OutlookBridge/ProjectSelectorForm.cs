@@ -683,6 +683,21 @@ internal sealed class ProjectSelectorForm : Form
         _tabs.Controls.Add(manageTab);
         _tabs.Controls.Add(subprojectTab);
         Controls.Add(_tabs);
+        var chatButton = new Button
+        {
+            Text = " AI Chat", Image = ChatIcon.Create(21), TextImageRelation = TextImageRelation.ImageBeforeText,
+            Width = 112, Height = 28, Top = 1, Left = ClientSize.Width - 120,
+            Anchor = AnchorStyles.Top | AnchorStyles.Right, BackColor = Color.White,
+            ForeColor = Color.FromArgb(21, 61, 105), FlatStyle = FlatStyle.Flat
+        };
+        chatButton.FlatAppearance.BorderSize = 0;
+        chatButton.Disposed += (_, _) => chatButton.Image?.Dispose();
+        chatButton.Click += (_, _) => ChatRequested?.Invoke(_projectCombo.SelectedItem is ProjectOption option
+            ? new ProjectSelectionResult(option.Path, _finalNameTextBox.Text, _saveAsMsgCheck.Checked,
+                (_subprojectCombo.SelectedItem as SubprojectOption)?.Name)
+            : null);
+        Controls.Add(chatButton);
+        chatButton.BringToFront();
 
         PopulateProjects(suggestedProjectPath);
         PopulateRemoveList(settings.SavedProjects);
@@ -723,6 +738,7 @@ internal sealed class ProjectSelectorForm : Form
     public bool SelectedSaveAsMsg { get; private set; }
 
     public string? SelectedSubprojectName { get; private set; }
+    internal event Action<ProjectSelectionResult?>? ChatRequested;
 
     private void ResizeForSelectedTab()
     {

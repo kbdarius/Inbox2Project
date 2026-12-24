@@ -14,10 +14,25 @@ public sealed class Inbox2ProjectAddIn : IDTExtensibility2, Office.IRibbonExtens
 {
     private const string ExplorerRibbonId = "Microsoft.Outlook.Explorer";
 
-    private const string ExplorerRibbonXml = @"<?xml version=""1.0"" encoding=""UTF-8""?>
+    private const string RibbonTemplate = @"<?xml version=""1.0"" encoding=""UTF-8""?>
 <customUI xmlns=""http://schemas.microsoft.com/office/2009/07/customui"">
-  <contextMenus>
+  <ribbon>
+    <tabs>
+      <tab idMso=""{0}"">
+        <group id=""Inbox2ProjectChatGroup"" label=""Inbox2Project"">
+          <button id=""Inbox2ProjectChat"" size=""large"" label=""AI Chat""
+                  getImage=""GetChatImage"" onAction=""{1}"" screentip=""Ask about email, search or draft"" />
+        </group>
+      </tab>
+    </tabs>
+  </ribbon>
+  {2}
+</customUI>";
+
+    private const string ContextMenus = @"<contextMenus>
     <contextMenu idMso=""ContextMenuMailItem"">
+      <button id=""Inbox2ProjectMailChat"" label=""AI Chat"" getImage=""GetChatImage""
+              insertBeforeMso=""Copy"" onAction=""OnChat"" />
       <button id=""Inbox2Project.SaveMailItem""
               label=""Save to Inbox2Project""
               imageMso=""FileSaveAs""
@@ -31,8 +46,7 @@ public sealed class Inbox2ProjectAddIn : IDTExtensibility2, Office.IRibbonExtens
               insertBeforeMso=""Copy""
               onAction=""OnSaveToInbox2Project"" />
     </contextMenu>
-  </contextMenus>
-</customUI>";
+  </contextMenus>";
 
     public void OnConnection(object application, ext_ConnectMode connectMode, object addInInstance, ref Array custom) { }
     public void OnStartupComplete(ref Array custom) { }
@@ -42,12 +56,20 @@ public sealed class Inbox2ProjectAddIn : IDTExtensibility2, Office.IRibbonExtens
 
     public string GetCustomUI(string ribbonId)
     {
+        if (ribbonId == "Microsoft.Outlook.Mail.Read")
+            return string.Format(RibbonTemplate, "TabReadMessage", nameof(OnReadChat), "");
         return string.Equals(ribbonId, ExplorerRibbonId, StringComparison.Ordinal)
-            ? ExplorerRibbonXml
+            ? string.Format(RibbonTemplate, "TabMail", nameof(OnChat), ContextMenus)
             : string.Empty;
     }
 
-    public void OnSaveToInbox2Project(Office.IRibbonControl control)
+    private static readonly System.Drawing.Bitmap ChatImage = ChatIcon.Create(32);
+    public object GetChatImage(Office.IRibbonControl control) => ChatImage;
+    public void OnChat(Office.IRibbonControl control) => Launch("--chat");
+    public void OnReadChat(Office.IRibbonControl control) => Launch("--read-chat");
+    public void OnSaveToInbox2Project(Office.IRibbonControl control) => Launch("");
+
+    private static void Launch(string arguments)
     {
         var addInDirectory = Path.GetDirectoryName(typeof(Inbox2ProjectAddIn).Assembly.Location)
             ?? AppDomain.CurrentDomain.BaseDirectory;
@@ -65,6 +87,7 @@ public sealed class Inbox2ProjectAddIn : IDTExtensibility2, Office.IRibbonExtens
         Process.Start(new ProcessStartInfo
         {
             FileName = bridgePath,
+            Arguments = arguments,
             WorkingDirectory = addInDirectory,
             UseShellExecute = false,
             CreateNoWindow = true,
