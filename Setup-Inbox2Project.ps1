@@ -247,6 +247,8 @@ function Commit-And-PushRelease([string]$version) {
         'src/Inbox2Project.OutlookBridge/BridgeProjectSelectorUi.cs',
         'src/Inbox2Project.OutlookBridge/CompletionForm.cs',
         'src/Inbox2Project.OutlookBridge/EmailAssistant.cs',
+        'src/Inbox2Project.OutlookBridge/EmailChatForm.cs',
+        'src/Inbox2Project.OutlookBridge/OutlookChatActions.cs',
         'src/Inbox2Project.OutlookBridge/CopilotFolderNameService.cs',
         'src/Inbox2Project.OutlookBridge/CopilotSetupForm.cs',
         'src/Inbox2Project.OutlookBridge/SubscriptionModelForm.cs',
